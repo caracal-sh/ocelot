@@ -26,8 +26,28 @@ export const EXPORT_FORMATS: readonly ExportFormat[] = ['png', 'jpg', 'pdf'];
 export const EXPORT_SCALES: readonly ExportScale[] = [1, 2, 3];
 export const EXPORT_SCOPES: readonly ExportScope[] = ['selection', 'page', 'all'];
 
-/** The longest side the renderers accept (`ExportService.maxPixelSide`). */
-export const MAX_EXPORT_PIXELS = 8192;
+/**
+ * The largest image one export writes (`ExportService.maxPixelSide`, `maxPixels`). WebKit renders taller pages; the limit is
+ * memory: a 100-megapixel PNG (a 1440 × 16,000 page at 2×) takes about 1.1 GB while it is made. Until 0.3.18 it was 8192 px on a
+ * side, which dropped every page taller than 4096 px to 1×.
+ */
+export const MAX_EXPORT_SIDE = 32_768;
+export const MAX_EXPORT_AREA = 100_000_000;
+
+/** The largest scale up to `wanted` at which a `width` × `height` image fits both limits; 0 when not even 1× fits. */
+export function fittingScale(width: number, height: number, wanted: ExportScale): ExportScale | 0 {
+  for (let s = wanted; s >= 1; s--) {
+    if (Math.max(width, height) * s <= MAX_EXPORT_SIDE && width * height * s * s <= MAX_EXPORT_AREA) return s as ExportScale;
+  }
+  return 0;
+}
+
+/** Why a `width` × `height` image does not fit at `scale`, for a warning or an error. */
+export function overLimit(width: number, height: number, scale: number): string {
+  const w = Math.round(width * scale), h = Math.round(height * scale);
+  return `at ${scale}× it would be ${w} × ${h} px, over the ${Math.max(w, h) > MAX_EXPORT_SIDE ? `${MAX_EXPORT_SIDE} px a side` : `${MAX_EXPORT_AREA / 1_000_000} megapixels`} an image can have`;
+}
+
 /** Resolution of a code layer's frame inside a PDF page (a still image of its current frame). */
 const CODE_LAYER_PDF_SCALE = 2;
 
@@ -230,7 +250,7 @@ export function pdfFileName(doc: OcelotDocument, targets: readonly ExportTarget[
 
 export interface ExportPlan {
   format: ExportFormat;
-  /** Scale actually used (lowered when the largest artboard would exceed MAX_EXPORT_PIXELS). PDF: 1. */
+  /** Scale actually used (lowered when an image would pass MAX_EXPORT_SIDE or MAX_EXPORT_AREA). PDF: 1. */
   scale: ExportScale;
   targets: ExportTarget[];
   /** Image file names, parallel to `targets` (PDF: empty). */
@@ -251,12 +271,14 @@ export function planExport(doc: OcelotDocument, req: PlanRequest): ExportPlan {
   const { targets, skipped } = resolveExportTargets(doc, req.format, req.source);
   const warnings = skipped.map((s) => `"${s.name}" ${s.reason} and was not exported.`);
   let scale: ExportScale = req.format === 'pdf' ? 1 : req.scale;
-  if (req.format !== 'pdf') {
-    const side = Math.max(...targets.map((t) => Math.max(t.width, t.height)));
-    const allowed = Math.max(1, Math.floor(MAX_EXPORT_PIXELS / side));
+  if (req.format !== 'pdf' && targets.length) {
+    // One scale for the whole export (the file names carry it): the largest every image fits at. An image too large even at 1×
+    // is refused by the host with what to do.
+    const limiting = targets.reduce((a, b) => ((fittingScale(b.width, b.height, scale) || 1) < (fittingScale(a.width, a.height, scale) || 1) ? b : a));
+    const allowed = fittingScale(limiting.width, limiting.height, scale) || 1;
     if (scale > allowed) {
-      warnings.push(`Exported at ${allowed}× instead of ${scale}×: the largest artboard would exceed ${MAX_EXPORT_PIXELS}px on a side.`);
-      scale = allowed as ExportScale;
+      warnings.push(`Exported at ${allowed}× instead of ${scale}×: “${limiting.isArtboard ? limiting.artboardName : limiting.nodeName}” ${overLimit(limiting.width, limiting.height, scale)}.`);
+      scale = allowed;
     }
   }
   return {

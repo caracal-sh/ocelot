@@ -14,6 +14,7 @@ import {
   handleExportProgress,
   imageFileName,
   imageFileNames,
+  fittingScale,
   loadExportSettings,
   pdfFileName,
   planExport,
@@ -176,13 +177,26 @@ describe('plan', () => {
     expect(planExport(s.doc, { format: 'png', scale: 1, source: { kind: 'nodes', ids: [s.home] } }).fileNames).toEqual(['Desktop — Home.png']);
   });
 
-  it('lowers the scale when the largest artboard would exceed 8192px, and says so', () => {
+  it('keeps a long page at 2× (it used to drop to 1× past 4096 px)', () => {
     const s = setup();
-    s.editor.human.setArtboardFrame(s.home, { width: 3000, height: 900 });
-    const plan = planExport(s.doc, { format: 'png', scale: 3, source: { kind: 'nodes', ids: [s.home] } });
+    s.editor.human.setArtboardFrame(s.home, { width: 1440, height: 9000 });
+    const plan = planExport(s.doc, { format: 'png', scale: 2, source: { kind: 'nodes', ids: [s.home] } });
     expect(plan.scale).toBe(2);
-    expect(plan.fileNames).toEqual(['Desktop — Home@2x.png']);
-    expect(plan.warnings.join(' ')).toContain('2× instead of 3×');
+    expect(plan.warnings).toEqual([]);
+  });
+
+  it('lowers the scale only when an image would pass 32768 px a side or 100 megapixels, and names it and the limit', () => {
+    const s = setup();
+    s.editor.human.setArtboardFrame(s.home, { width: 1440, height: 12_000 });
+    const side = planExport(s.doc, { format: 'png', scale: 3, source: { kind: 'nodes', ids: [s.home] } });
+    expect(side.scale).toBe(2);
+    expect(side.fileNames).toEqual(['Desktop — Home@2x.png']);
+    expect(side.warnings.join(' ')).toBe('Exported at 2× instead of 3×: “Home” at 3× it would be 4320 × 36000 px, over the 32768 px a side an image can have.');
+    s.editor.human.setArtboardFrame(s.home, { width: 6000, height: 6000 });
+    const area = planExport(s.doc, { format: 'png', scale: 2, source: { kind: 'nodes', ids: [s.home] } });
+    expect(area.scale).toBe(1);
+    expect(area.warnings.join(' ')).toContain('over the 100 megapixels an image can have');
+    expect(fittingScale(1440, 40_000, 1)).toBe(0);
   });
 });
 

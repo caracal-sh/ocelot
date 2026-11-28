@@ -17,7 +17,7 @@ import { artboardDocumentHtml } from '../render/serialize';
 import { FONT_BASE } from '../themes/fonts';
 import { exportFiles, exportNodeToFiles, exportScreensHtmlToFiles, reactOptions, screensFiles } from './assets';
 import { slugify } from './links';
-import { MAX_EXPORT_PIXELS, ExportError, assertCodeLayersHealthy } from './fileExport';
+import { ExportError, assertCodeLayersHealthy, fittingScale, overLimit } from './fileExport';
 import { HANDOFF_SCALE, flowsJson, folderMarkdown, folderReadme, type FolderLayout, type Handoff } from './handoff';
 
 export interface HandoffFolder {
@@ -46,8 +46,8 @@ async function screenshots(editor: Editor, host: Host, h: Handoff, onProgress: (
   const files: ExportFile[] = [];
   for (const [i, s] of h.screens.entries()) {
     onProgress?.(`Screenshot ${i + 1} of ${h.screens.length}: ${s.name}`);
-    const scale = Math.max(1, Math.min(HANDOFF_SCALE, Math.floor(MAX_EXPORT_PIXELS / Math.max(s.width, s.height, 1))));
-    if (scale < HANDOFF_SCALE) warnings.push(`“${s.name}” is too large for ${HANDOFF_SCALE}×; its screenshot is ${scale}×.`);
+    const scale = fittingScale(s.width, s.height, HANDOFF_SCALE) || 1;
+    if (scale < HANDOFF_SCALE) warnings.push(`“${s.name}”: its screenshot is ${scale}×, because ${overLimit(s.width, s.height, HANDOFF_SCALE)}.`);
     const inline = await editor.assets.dataUrlResolver(referencedAssetIds(doc, [s.id]));
     const html = artboardDocumentHtml(doc, s.id, { codeFrames: { vendorBase: defaultVendorBase() }, timeMs: 'end', assetUrl: inline.urlOf });
     const shot = await host.call('host.renderSnapshot', { html, width: s.width, height: s.height, scale }, { timeoutMs: 60_000 }).catch((err: unknown) => {

@@ -45,7 +45,7 @@ export const EXPORT_TOOLS: ToolDef[] = [
       'You cannot choose the path; the result gives the folder, the file names (`<Page> — <Artboard>@2x.png`, `<Page> — <Artboard> — <Layer>@2x.png` for a layer) and small previews of the first files. ' +
       'node_ids exports each of those layers/artboards (a layer is cropped from its artboard, so inherited styles are right); without node_ids it exports every visible artboard of page_id ' +
       '(default: the page you last worked on, else the one the user is viewing). scope "all" exports every visible artboard of every page, page_ids those of several pages (the file names carry the page, so nothing collides); scope "page" (default) is the page_id case. Not with node_ids. ' +
-      'scale 1, 2 (default) or 3 is the pixel density; it is lowered automatically when an artboard would exceed 8192px. ' +
+      'scale 1, 2 (default) or 3 is the pixel density; it is lowered automatically, with a warning, when an image would pass 32768 px on a side or 100 megapixels (a 1440 px wide page stays 2× up to 16384 px tall). ' +
       'transparent: true makes PNGs of layers (not artboards) transparent around the layer instead of showing the artboard background. JPG is quality 0.9 on white. ' +
       'Use it when the user asks for files, assets or hand-off images; use get_screenshot to LOOK at the design. Hidden layers are skipped with a warning. ' +
       'For a multi-page PDF use export_pdf; for code use export_html / export_react.',

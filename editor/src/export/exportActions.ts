@@ -4,7 +4,7 @@
 import { errorMessage } from '../bridge/rpc';
 import type { Editor } from '../editor/Editor';
 import type { Host } from '../host/host';
-import { DEFAULT_EXPORT_SETTINGS, ExportError, loadExportSettings, runExport, type ExportOutcome, type ExportScale } from './fileExport';
+import { DEFAULT_EXPORT_SETTINGS, ExportError, loadExportSettings, overLimit, runExport, type ExportOutcome, type ExportScale } from './fileExport';
 
 const hosts = new WeakMap<Editor, Host>();
 const dialogListeners = new WeakMap<Editor, Set<() => void>>();
@@ -36,7 +36,9 @@ export async function copyNodesAsPng(editor: Editor, host: Host, ids: readonly s
   const outcome = await runExport(editor, host, { format: 'png', scale, source: { kind: 'nodes', ids }, destination: 'clipboard' });
   if (outcome.copied) {
     const t = outcome.plan.targets[0]!;
-    editor.ui.toast(`Copied “${t.isArtboard ? t.artboardName : t.nodeName}” as PNG (${outcome.plan.scale}×).`);
+    const name = t.isArtboard ? t.artboardName : t.nodeName;
+    const lowered = outcome.plan.scale < scale ? `, because ${overLimit(t.width, t.height, scale)}` : '';
+    editor.ui.toast(`Copied “${name}” as PNG (${outcome.plan.scale}×${lowered}).`);
   }
   return outcome;
 }

@@ -302,7 +302,9 @@ final class ExportServiceTests: XCTestCase {
         await expectFailure("not a valid export file name", params(items: [item("a.jpg")]))
         await expectFailure("not a valid export file name", params(items: [item(".hidden.png")]))
         await expectFailure("Two files are both named", params(items: [item("a.png"), item("a.png")]))
-        await expectFailure("Use a lower scale", params(scale: 3, items: [item("big.png", w: 4000, h: 100)]))
+        // A long page at 2× fits now (until 0.3.18 it had to drop to 1×); past 32768 px a side or 100 megapixels it does not.
+        await expectFailure("Use a lower scale", params(scale: 3, items: [item("tall.png", w: 1440, h: 12_000)]))
+        await expectFailure("100 megapixels", params(scale: 2, items: [item("square.png", w: 6000, h: 6000)]))
         await expectFailure("destination must be", params(destination: "elsewhere", items: [item("a.png")]))
         await expectFailure("not a valid export file name", params(kind: "pdf", name: "../x.pdf", items: [item("a")]))
     }

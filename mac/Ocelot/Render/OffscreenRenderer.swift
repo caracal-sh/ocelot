@@ -127,19 +127,51 @@ final class OffscreenRenderer: NSObject {
 
         let pixelsWide = Int((cssRect.width * scale).rounded())
         let pixelsHigh = Int((cssRect.height * scale).rounded())
+        // View points are export pixels (the view is the artboard × scale, `pageZoom` = scale).
         let snapshotRect = CGRect(x: cssRect.minX * scale, y: cssRect.minY * scale, width: cssRect.width * scale, height: cssRect.height * scale)
-        let png = try await EditorClient.withTimeout(.seconds(10), method: "snapshot") { @MainActor @Sendable () -> Data in
-            let config = WKSnapshotConfiguration()
-            config.rect = snapshotRect
-            config.afterScreenUpdates = true
-            config.snapshotWidth = NSNumber(value: Double(snapshotRect.width))
-            let image = try await webView.takeSnapshot(configuration: config)
-            guard let data = OffscreenRenderer.pngData(image, pixelsWide: pixelsWide, pixelsHigh: pixelsHigh) else {
-                throw Failure.snapshotFailed("PNG encoding failed")
-            }
-            return data
+        let bands = (pixelsHigh + Self.bandPixels - 1) / Self.bandPixels
+        let png = try await EditorClient.withTimeout(.seconds(10 + 5 * bands), method: "snapshot") { @MainActor @Sendable () -> Data in
+            try await Self.snapshotPNG(webView, rect: snapshotRect, pixelsWide: pixelsWide, pixelsHigh: pixelsHigh)
         }
         return SnapshotResult(png: png.base64EncodedString(), width: pixelsWide, height: pixelsHigh, contentWidth: m[4], contentHeight: m[5])
+    }
+
+    /// Rows per WebKit snapshot: a tall export is taken in bands, so no single snapshot surface gets huge.
+    static let bandPixels = 8192
+
+    /// The rect (view points = export pixels) as a PNG of exactly `pixelsWide` × `pixelsHigh`. `snapshotWidth` is in points of the
+    /// window, whose backing scale is the screen's (2 on Retina): it is set so each snapshot has the export's own pixel count.
+    /// Asking for the rect's width instead (until 0.3.18) made 4× the pixels on Retina, redrawn down: soft edges, 4× the memory,
+    /// and the reason the export was capped at 8192 px.
+    private static func snapshotPNG(_ webView: WKWebView, rect: CGRect, pixelsWide: Int, pixelsHigh: Int) async throws -> Data {
+        guard pixelsWide > 0, pixelsHigh > 0,
+              let rep = NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: pixelsWide, pixelsHigh: pixelsHigh, bitsPerSample: 8, samplesPerPixel: 4,
+                hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+              let ctx = NSGraphicsContext(bitmapImageRep: rep)
+        else { throw Failure.snapshotFailed("could not allocate a \(pixelsWide)×\(pixelsHigh) image") }
+        rep.size = NSSize(width: pixelsWide, height: pixelsHigh)
+        let backing = max(1, webView.window?.backingScaleFactor ?? 1)
+        var row = 0
+        while row < pixelsHigh {
+            let band = min(bandPixels, pixelsHigh - row)
+            let config = WKSnapshotConfiguration()
+            config.rect = CGRect(x: rect.minX, y: rect.minY + CGFloat(row), width: rect.width, height: CGFloat(band))
+            config.afterScreenUpdates = row == 0
+            config.snapshotWidth = NSNumber(value: Double(rect.width / backing))
+            let image = try await webView.takeSnapshot(configuration: config)
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = ctx
+            // Same pixel count: a plain copy. Otherwise (a rounding pixel) the image is scaled into place.
+            let exact = image.representations.first.map { $0.pixelsWide == pixelsWide && $0.pixelsHigh == band } ?? false
+            ctx.imageInterpolation = exact ? .none : .high
+            image.draw(in: NSRect(x: 0, y: pixelsHigh - row - band, width: pixelsWide, height: band), from: .zero, operation: .copy, fraction: 1)
+            ctx.flushGraphics()
+            NSGraphicsContext.restoreGraphicsState()
+            row += band
+        }
+        guard let data = rep.representation(using: .png, properties: [:]) else { throw Failure.snapshotFailed("PNG encoding failed") }
+        return data
     }
 
     /// Redraws into a bitmap of exactly the requested pixel size (independent of screen scale).

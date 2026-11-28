@@ -32,7 +32,10 @@ struct ExportEnvironment {
 /// Rendering happens first and writing last, so a cancelled run leaves nothing behind.
 @MainActor
 final class ExportService {
-    static let maxPixelSide = 8192
+    /// The largest image one export writes (`MAX_EXPORT_SIDE`, `MAX_EXPORT_AREA` in the editor): memory, not WebKit, is the limit
+    /// (a 100-megapixel PNG takes about 1.1 GB while it is made; `OffscreenRenderer` takes tall pages in bands).
+    static let maxPixelSide = 32_768
+    static let maxPixels = 100_000_000.0
     static let maxItems = 500
     static let jpegQuality = 0.9
     static let previewSide = 480
@@ -232,8 +235,9 @@ final class ExportService {
                 guard seen.insert(item.file).inserted else {
                     throw BridgeFailure(.invalidParams, "Two files are both named \"\(item.file)\". Give every item a unique name.")
                 }
-                guard item.width * params.scale <= Double(maxPixelSide), item.height * params.scale <= Double(maxPixelSide) else {
-                    throw BridgeFailure(.invalidParams, "\(item.file) would be larger than \(maxPixelSide) px on a side at \(params.scale)×. Use a lower scale.")
+                let w = item.width * params.scale, h = item.height * params.scale
+                guard max(w, h) <= Double(maxPixelSide), w * h <= maxPixels else {
+                    throw BridgeFailure(.invalidParams, "\(item.file) would be \(Int(w.rounded())) × \(Int(h.rounded())) px at \(params.scale)×; an image can be up to \(maxPixelSide) px on a side and \(Int(maxPixels / 1_000_000)) megapixels. Use a lower scale, or split the artboard into shorter ones.")
                 }
             }
             guard item.width >= 1, item.height >= 1 else {
