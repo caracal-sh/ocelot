@@ -6,6 +6,18 @@
     <description>Ocelot updates</description>
     <language>en</language>
     <item>
+      <title>Ocelot 0.3.19</title>
+      <pubDate>Sat, 28 Nov 2026 23:52:40 +0000</pubDate>
+      <sparkle:version>1030</sparkle:version>
+      <sparkle:shortVersionString>0.3.19</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[<ul>
+<li>Long pages export and copy as PNG at full resolution. A page taller than 4,096 px used to drop to 1× (and one taller than 8,192 px could not be exported at all); now a 1,440 px wide page stays 2× up to 16,384 px tall, and the scale is only lowered, with a message saying why, past 32,768 px on a side or 100 megapixels.</li>
+<li>Exported and copied images are sharper at every size: edges and small text were slightly soft because each image was rendered at four times its size and scaled down. Exports of large images also use far less memory.</li>
+</ul>]]></description>
+      <enclosure url="https://github.com/caracal-sh/ocelot/releases/download/v0.3.19/Ocelot-0.3.19.dmg" length="17701568" type="application/octet-stream" sparkle:edSignature="aUKYWZSWBYFNbORx/+rtVZZfHFx06pKE/7ulhxNQgycqA1kVoAxQRvd2N5WARlOz/z7jzZqy2oqSiAljJNFnCw=="/>
+    </item>
+    <item>
       <title>Ocelot 0.3.18</title>
       <pubDate>Sat, 28 Nov 2026 11:06:14 +0000</pubDate>
       <sparkle:version>1029</sparkle:version>
